@@ -1,16 +1,15 @@
 // Incluir DEPOIS de JS/main.js
 (() => {
-  // Calibrar: medidas em pixels "internos" do WiseView
-  const MENU_W = 85;   // largura do menu lateral
-  const BASE_W = 900;  // largura mínima que o WiseView "acredita" ter
-  const BASE_H = 600;  // altura mínima
+  const MENU_W = 260;   // #nav-left no código do WiseView
+  const MENU_H = 1000;  // altura para o menu caber (estimativa)
 
+  const col   = document.getElementById('wv-col');
   const clip  = document.getElementById('wv-clip');
   const frame = document.getElementById('wvFrame');
   const btn   = document.getElementById('configBtn');
+  const mobile = matchMedia('(max-width: 1100px)'); // mesmo limite do CSS
   let menuOpen = false;
 
-  // 'important' é necessário para vencer o width !important do CSS antigo
   const set = (prop, value) => frame.style.setProperty(prop, value, 'important');
 
   function fit() {
@@ -18,21 +17,23 @@
     const h = clip.clientHeight;
     if (!w || !h) return;
 
-    // Ecrãs pequenos: reduz a escala em vez de deixar o WiseView mudar de layout
-    const scale = Math.min(1, w / BASE_W, h / BASE_H);
-    const hidden = menuOpen ? 0 : MENU_W;
+    // Telemóvel/tablet: escala pela largura e a coluna cresce ao abrir o menu.
+    // Computador: escala pela altura, para o menu caber inteiro.
+    const scale = mobile.matches ? Math.min(1, w / 500) : Math.min(1, h / MENU_H);
 
     set('position', 'absolute');
     set('top', '0');
     set('left', '0');
     set('max-width', 'none');
-    set('width', `${w / scale + MENU_W}px`); // fixa, para o WiseView não se redesenhar a meio
-    set('height', `${h / scale}px`);
+    set('width', `${w / scale + MENU_W}px`);
+    set('height', `${Math.max(MENU_H, h / scale)}px`);
     set('transform-origin', '0 0');
-    set('transform', `scale(${scale}) translateX(${-hidden}px)`);
+    // Fechado: sai exatamente a largura do menu. Aberto: para na borda esquerda.
+    set('transform', `scale(${scale}) translateX(${menuOpen ? 0 : -MENU_W}px)`);
+
+    col.style.height = mobile.matches && menuOpen ? `${MENU_H * scale}px` : '';
   }
 
-  // Substitui o comportamento antigo do botão
   btn.addEventListener('click', (e) => {
     e.stopImmediatePropagation();
     menuOpen = !menuOpen;
@@ -40,11 +41,9 @@
     fit();
   }, true);
 
-  // Recalcula ao rodar o telemóvel, redimensionar a janela, etc.
   new ResizeObserver(fit).observe(clip);
   fit();
 
-  // Ativa o deslizamento só depois da posição inicial (sem animar ao carregar)
   if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
     requestAnimationFrame(() => requestAnimationFrame(() =>
       set('transition', 'transform 0.35s ease')));
