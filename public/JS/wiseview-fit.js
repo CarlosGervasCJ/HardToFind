@@ -26,7 +26,7 @@
     set('top', '0');
     set('left', '0');
     set('max-width', 'none');
-    set('width', `${w / scale + hidden}px`);
+    set('width', `${w / scale + MENU_W}px`); // fixa, para o WiseView não se redesenhar a meio
     set('height', `${h / scale}px`);
     set('transform-origin', '0 0');
     set('transform', `scale(${scale}) translateX(${-hidden}px)`);
@@ -43,4 +43,10 @@
   // Recalcula ao rodar o telemóvel, redimensionar a janela, etc.
   new ResizeObserver(fit).observe(clip);
   fit();
+
+  // Ativa o deslizamento só depois da posição inicial (sem animar ao carregar)
+  if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    requestAnimationFrame(() => requestAnimationFrame(() =>
+      set('transition', 'transform 0.35s ease')));
+  }
 })();
