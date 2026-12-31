@@ -1,6 +1,7 @@
 'use strict';
 
 const NAV_LEFT_PX = 262;
+const WV_MENU_H   = 1000; // altura para o menu do WiseView caber
 const FOV         = 720;
 const ZOOM        = (1.5 * (720 / FOV)).toFixed(2);
 const API_BASE    = 'https://hardtofindapi.vercel.app/api/search-spherex';
@@ -84,74 +85,49 @@ const TRANSLATIONS = {
 
 const PRESETS = [
   {
-    id: 'barnard',
-    name: "Barnard's Star",
+    id: 'barnard', name: "Barnard's Star",
     ra: 269.45208, dec: 4.69333, band: 'd5', radius: 60, fov: '0.15°',
-    type: 'Red Dwarf',
-    flux: '142.5 mJy',
-    desc: {
-      pt: "Anã Vermelha com movimento próprio extremo através do céu.",
-      en: "Red Dwarf with extreme proper motion across the sky."
-    },
+    type: 'Red Dwarf', flux: '142.5 mJy',
+    desc: { pt: "Anã Vermelha com movimento próprio extremo através do céu.", en: "Red Dwarf with extreme proper motion across the sky." },
     image: 'images/barnard.png'
   },
   {
-    id: 'epsilon',
-    name: "Epsilon Indi B",
+    id: 'epsilon', name: "Epsilon Indi B",
     ra: 331.04375, dec: -56.78278, band: 'd3', radius: 60, fov: '0.20°',
-    type: 'Brown Dwarf',
-    flux: '188.2 mJy',
-    desc: {
-      pt: "Sistema Binário de Anãs Castanhas.",
-      en: "Binary Brown Dwarf System."
-    },
+    type: 'Brown Dwarf', flux: '188.2 mJy',
+    desc: { pt: "Sistema Binário de Anãs Castanhas.", en: "Binary Brown Dwarf System." },
     image: 'images/epsilon.png'
   },
   {
-    id: 'wise',
-    name: "WISE 0855",
+    id: 'wise', name: "WISE 0855",
     ra: 133.79513, dec: -7.24515, band: 'd5', radius: 60, fov: '0.10°',
-    type: 'Sub-Brown Dwarf',
-    flux: '92.4 mJy',
-    desc: {
-      pt: "Sub-Anã Castanha (Movimento Rápido).",
-      en: "Sub-Brown Dwarf (Fast Moving)."
-    },
+    type: 'Sub-Brown Dwarf', flux: '92.4 mJy',
+    desc: { pt: "Sub-Anã Castanha (Movimento Rápido).", en: "Sub-Brown Dwarf (Fast Moving)." },
     image: 'images/wise0855.png'
   },
   {
-    id: 'rw_aur',
-    name: "RW Aurigae",
+    id: 'rw_aur', name: "RW Aurigae",
     ra: 76.95642, dec: 30.40142, band: 'd4', radius: 60, fov: '0.10°',
-    type: 'Variable Star',
-    flux: '150.0 mJy',
-    desc: {
-      pt: "Sistemas Estelares Variáveis.",
-      en: "Variable Star Systems."
-    },
+    type: 'Variable Star', flux: '150.0 mJy',
+    desc: { pt: "Sistemas Estelares Variáveis.", en: "Variable Star Systems." },
     image: 'images/aurigae.png'
   },
   {
-    id: 'r_dra',
-    name: "R Draconis",
+    id: 'r_dra', name: "R Draconis",
     ra: 248.16750, dec: 66.75500, band: 'd5', radius: 60, fov: '0.20°',
-    type: 'Mira Variable',
-    flux: '210.0 mJy',
-    desc: {
-      pt: "Estrela Variável Pulsante do tipo Mira.",
-      en: "Mira-type Pulsating Variable Star."
-    },
+    type: 'Mira Variable', flux: '210.0 mJy',
+    desc: { pt: "Estrela Variável Pulsante do tipo Mira.", en: "Mira-type Pulsating Variable Star." },
     image: 'images/draconis.png'
   }
 ];
 
-let configOpen    = false;
-let lastResult    = null;
-let fireflyReady  = false;
+let configOpen     = false;
+let lastResult     = null;
+let fireflyReady   = false;
 let fireflyLoading = false;
-let activeBand    = 'd2';
-let barHeights    = [];
-let currentPreset = PRESETS[0];
+let activeBand     = 'd2';
+let barHeights     = [];
+let currentPreset  = PRESETS[0];
 
 /* Elementos DOM */
 const frame       = document.getElementById('wvFrame');
@@ -202,6 +178,7 @@ function initPresets() {
   const fresh = presetSelect.cloneNode(true);
   presetSelect.parentNode.replaceChild(fresh, presetSelect);
   presetSelect = fresh;
+  presetSelect.value = currentPreset.id;
 
   presetSelect.addEventListener('change', e => {
     const found = PRESETS.find(p => p.id === e.target.value);
@@ -211,9 +188,10 @@ function initPresets() {
     loadSelectedPresetToObservatory();
   });
 
-  // Guard no applyPresetBtn para não acumular listeners
-  const freshBtn = applyPresetBtn.cloneNode(true);
-  applyPresetBtn.parentNode.replaceChild(freshBtn, applyPresetBtn);
+  // Obtém sempre o botão atual (o anterior já foi substituído)
+  const oldBtn = document.getElementById('applyPresetBtn');
+  const freshBtn = oldBtn.cloneNode(true);
+  oldBtn.parentNode.replaceChild(freshBtn, oldBtn);
   freshBtn.addEventListener('click', () => loadSelectedPresetToObservatory());
 }
 
@@ -225,10 +203,7 @@ function updateTargetCard(p) {
   targetFovEl.textContent    = p.fov;
   targetBandEl.textContent   = p.band.toUpperCase();
   targetFluxEl.textContent   = p.flux;
-
-  
-  targetImgEl.style.display = 'none';
-  
+  targetImgEl.style.display  = 'none';
 }
 
 function loadSelectedPresetToObservatory() {
@@ -248,12 +223,9 @@ window.onFireflyLoaded = function () { fireflyReady = true; };
 function getActiveTitle() {
   const ra  = parseFloat(document.getElementById('raInput').value);
   const dec = parseFloat(document.getElementById('decInput').value);
-
   const matched = PRESETS.find(p =>
-    Math.abs(p.ra  - ra)  < 0.001 &&
-    Math.abs(p.dec - dec) < 0.001
+    Math.abs(p.ra - ra) < 0.001 && Math.abs(p.dec - dec) < 0.001
   );
-
   return matched ? matched.name : 'undefined';
 }
 
@@ -279,13 +251,25 @@ function loadFirefly(fitsUrl) {
   setTimeout(() => { fireflyLoading = false; }, 3000);
 }
 
-function applyWVLayout(showNav) {
-  const h      = wvCol.offsetHeight;
-  const offset = showNav ? 0 : Math.min(NAV_LEFT_PX, wvCol.offsetWidth * 0.4);
-  frame.style.transition = 'margin-left 0.3s cubic-bezier(0.16,1,0.3,1)';
-  frame.style.marginLeft = `-${offset}px`;
-  frame.style.height     = `${h}px`;
-  setTimeout(() => { frame.style.transition = ''; }, 350);
+function applyWVLayout(showNav, animate = false) {
+  const mobile = window.matchMedia('(max-width: 1100px)').matches;
+  wvCol.style.height = '';            // repõe antes de medir
+  const w = wvCol.clientWidth;
+  const h = wvCol.clientHeight;
+  if (!w || !h) return;
+  const scale = Math.min(1, mobile ? w / 500 : h / WV_MENU_H);
+
+  const set = (prop, value) => frame.style.setProperty(prop, value, 'important');
+  set('width', `${w / scale + NAV_LEFT_PX}px`);
+  set('height', `${Math.max(WV_MENU_H, h / scale)}px`);
+  set('max-width', 'none');
+  set('margin', '0');
+  set('transform-origin', '0 0');
+  set('transition', animate ? 'transform 0.3s cubic-bezier(0.16,1,0.3,1)' : 'none');
+  // Aberto: para na borda esquerda. Fechado: esconde o menu inteiro.
+  set('transform', `scale(${scale}) translateX(${showNav ? 0 : -NAV_LEFT_PX}px)`);
+
+  if (mobile && showNav) wvCol.style.height = `${WV_MENU_H * scale}px`;
 }
 
 function buildWVHash() {
@@ -299,7 +283,7 @@ function buildWVHash() {
 }
 
 function loadWiseView() {
-  applyWVLayout(false);
+  applyWVLayout(configOpen);
   frame.src = '';
   setTimeout(() => { frame.src = `https://shy-sun-1a2f.carlosgervasio745.workers.dev/#${buildWVHash()}`; }, 80);
 }
@@ -334,15 +318,10 @@ function setBand(bandKey) {
 
   const [start, end] = bd.range;
   document.querySelectorAll('.spec-bar').forEach((bar, i) => {
-    if (i >= start && i < end) {
-      bar.classList.add('active-group');
-      bar.style.background = bd.color;
-      bar.style.opacity    = '1';
-    } else {
-      bar.classList.remove('active-group');
-      bar.style.background = 'rgba(16,185,129,0.25)';
-      bar.style.opacity    = '0.5';
-    }
+    const on = i >= start && i < end;
+    bar.classList.toggle('active-group', on);
+    bar.style.background = on ? bd.color : 'rgba(16,185,129,0.25)';
+    bar.style.opacity    = on ? '1' : '0.5';
   });
 
   const topbarBand = document.getElementById('bandInput');
@@ -511,6 +490,14 @@ function openMeta() {
 
 function closeMeta() { metaOverlay.classList.remove('visible'); }
 
+function updateConfigLabel() {
+  const span = configBtn.querySelector('span');
+  if (!span) return;
+  span.textContent = configOpen
+    ? (currentLang === 'pt' ? 'Fechar config.' : 'Close Config')
+    : TRANSLATIONS[currentLang].nav_config;
+}
+
 function toggleLanguage() {
   currentLang = currentLang === 'pt' ? 'en' : 'pt';
   langLabel.textContent = currentLang === 'pt' ? 'EN' : 'PT';
@@ -520,12 +507,7 @@ function toggleLanguage() {
     if (TRANSLATIONS[currentLang][key]) el.textContent = TRANSLATIONS[currentLang][key];
   });
 
-  if (configBtn.querySelector('span')) {
-    configBtn.querySelector('span').textContent = configOpen
-      ? (currentLang === 'pt' ? 'Fechar config.' : 'Close Config')
-      : (currentLang === 'pt' ? 'Config. WiseView' : 'WiseView Config');
-  }
-
+  updateConfigLabel();
   updateTargetCard(currentPreset);
   setBand(activeBand);
   initPresets(); // seguro — clone interno remove listeners duplicados
@@ -536,12 +518,8 @@ searchBtn.addEventListener('click', () => { loadWiseView(); searchSPHEREx(); });
 
 configBtn.addEventListener('click', () => {
   configOpen = !configOpen;
-  if (configBtn.querySelector('span')) {
-    configBtn.querySelector('span').textContent = configOpen
-      ? (currentLang === 'pt' ? 'Fechar config.' : 'Close Config')
-      : (currentLang === 'pt' ? 'Config. WiseView' : 'WiseView Config');
-  }
-  applyWVLayout(configOpen);
+  updateConfigLabel();
+  applyWVLayout(configOpen, true);
 });
 
 metaBtn.addEventListener('click', openMeta);
